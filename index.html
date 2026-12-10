@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>음 찾기 (연습용)</title>
+<meta name="theme-color" content="#18181b"><link rel="manifest" href="data:application/manifest+json,{}">
+<style>
+:root{--bg:#fff;--fg:#1b1b1f;--sub:#666;--line:#ddd;--acc:#2f6fdf;--ok:#1a9b55;--bad:#d9433b}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--fg:#eee;--sub:#aaa;--line:#333;--acc:#5b8ff0}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 4px}p{margin:0 0 12px;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:12px 0 20px}
+button{min-height:52px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--fg);font:inherit;font-size:17px;cursor:pointer}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.big{width:100%;min-height:60px;font-weight:600}
+h2{font-size:17px;margin:20px 0 6px}
+#meter{border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+#note{font-size:44px;font-weight:700}#cents{font-size:20px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+</style></head><body><main>
+<h1>음 찾기</h1>
+<p>누르면 그 음이 계속 나와요(다시 누르면 꺼짐). 소리를 들으며 같은 높이로 '이~' 하면 돼요.</p>
+<div class="grid" id="notes"></div>
+<h2>스위치 연습</h2>
+<p>2옥 미(2초) → 2옥 라(4초)가 차례로 나와요. 미에서 진성 '이~', 라로 넘어갈 때 스위치.</p>
+<button class="big" id="sw">미 → 라 들려주기</button>
+<h2>내 음 보기</h2>
+<p>마이크를 켜면 지금 내는 음이 나와요(이 화면에서 마이크가 막혀 있으면 안 될 수 있어요).</p>
+<button class="big" id="mic">마이크 켜기</button>
+<p id="micerr" style="margin-top:6px;font-size:13px"></p>
+<h2>휴대폰이면: 녹음 파일로</h2>
+<p>마이크가 막혀 있으면 이걸 쓰세요. 휴대폰 녹음기가 열리거나(또는 음성 메모 고르기) → 녹음 끝내면 여기서 바로 음을 재고 Claude한테 기록이 저장돼요.</p>
+<label class="big" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:60px;font-weight:600;cursor:pointer">녹음하기 / 파일 고르기<input id="file" type="file" accept="audio/*" capture style="display:none"></label>
+<div id="fres" style="margin-top:10px"></div>
+<p id="savest" style="margin-top:8px">아래 '녹음 시작'을 누르면 연습 소리를 녹음해요. 끝나면 '보내기'로 Claude 채팅에 올려 주세요.</p>
+<div style="display:flex;gap:8px;margin-top:6px"><button class="big" id="rec" disabled>녹음 시작</button><button class="big" id="share" disabled>보내기/저장</button></div>
+<div id="meter" style="margin-top:10px"><div id="note">–</div><div id="cents"></div><div id="tgt" style="color:var(--sub)"></div></div>
+</main>
+<script>
+const DBP=Promise.resolve(null);
+const N=['도','도#','레','레#','미','파','파#','솔','솔#','라','라#','시'];
+const nm=m=>(Math.floor(m/12)-3)+'옥 '+N[m%12];
+const hz=m=>440*Math.pow(2,(m-69)/12);
+const LIST=[60,62,64,66,67,68,69,70,72];
+let ac=null,osc=null,gain=null,cur=null,target=69;
+const ctx=()=>ac||(ac=new (window.AudioContext||window.webkitAudioContext)());
+function stop(){if(osc){const g=gain,o=osc;g.gain.setTargetAtTime(0,ctx().currentTime,0.05);setTimeout(()=>o.stop(),300);osc=null;}document.querySelectorAll('#notes button').forEach(b=>b.classList.remove('on'));cur=null;}
+function play(m,dur){stop();const c=ctx();osc=c.createOscillator();gain=c.createGain();osc.type='triangle';osc.frequency.value=hz(m);gain.gain.value=0;osc.connect(gain).connect(c.destination);osc.start();gain.gain.setTargetAtTime(0.25,c.currentTime,0.03);cur=m;target=m;showT();if(dur)setTimeout(()=>{if(cur===m)stop()},dur*1000);}
+const box=document.getElementById('notes');
+LIST.forEach(m=>{const b=document.createElement('button');b.textContent=nm(m);if(m===69)b.style.fontWeight='700';b.onclick=()=>{if(cur===m){stop();return}play(m);b.classList.add('on')};box.appendChild(b)});
+document.getElementById('sw').onclick=()=>{play(64);setTimeout(()=>{if(cur===64){const c=ctx();osc.frequency.setTargetAtTime(hz(69),c.currentTime,0.02);cur=69;target=69;showT();setTimeout(()=>{if(cur===69)stop()},4000)}},2000)};
+function showT(){document.getElementById('tgt').textContent='목표: '+nm(target);}
+showT();
+document.getElementById('mic').onclick=async()=>{
+  const btn=document.getElementById('mic');
+  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const c=ctx();const src=c.createMediaStreamSource(s);window.__stream=s;const rb=document.getElementById('rec');rb.disabled=false;const an=c.createAnalyser();an.fftSize=2048;src.connect(an);const buf=new Float32Array(an.fftSize);const spec=new Float32Array(an.frequencyBinCount);const hb=f=>{const b=f/(c.sampleRate/an.fftSize);let m=-200;for(let i=Math.max(1,Math.floor(b-2));i<=Math.ceil(b+2);i++)m=Math.max(m,spec[i]);return m};let hs=[];btn.textContent='마이크 켜짐';btn.disabled=true;
+    let take=[],quiet=0,lastT=0,saved=0;const st=document.getElementById('savest');
+    const flush=async()=>{const tk=take,hh=hs;take=[];hs=[];const v=tk.filter(x=>x>0).length;if(v<10)return;const db=await DBP;if(!db)return;
+      try{await db.collection('takes').doc(Date.now()+'').set({at:new Date().toISOString(),target:target,dt:0.05,p:tk,h:hh});saved++;st.textContent='기록 저장됨: 이번에 '+saved+'번';}catch(e){st.textContent='기록 저장 실패';}};
+    const loop=()=>{an.getFloatTimeDomainData(buf);const f=yin(buf,c.sampleRate);const now=performance.now();
+      if(now-lastT>=50){lastT=now;if(f){take.push(Math.round((69+12*Math.log2(f/440))*10));an.getFloatFrequencyData(spec);hs.push(Math.round((hb(f)-hb(2*f))*10));quiet=0;}else if(take.length){take.push(0);hs.push(0);if(++quiet>=8){while(take.length&&take[take.length-1]===0)take.pop();flush();quiet=0;}}if(take.length>1200)flush();}const el=document.getElementById('note'),ce=document.getElementById('cents');
+      if(f){const mm=69+12*Math.log2(f/440);const r=Math.round(mm);const cc=Math.round((mm-r)*100);el.textContent=nm(r);const d=Math.round((mm-target)*100);
+        ce.innerHTML=Math.abs(d)<=20?'<span class="ok">● 맞음</span>':(d<0?'<span class="bad">▲ '+(-d)+' 올려야</span>':'<span class="bad">▼ '+d+' 내려야</span>');}
+      requestAnimationFrame(loop)};loop();
+  }catch(e){btn.textContent='여기선 마이크를 못 써요 — 아래 "녹음 파일로"를 쓰세요';btn.disabled=true;document.getElementById('micerr').textContent='(이유: '+(e&&e.name||'')+' '+(e&&e.message||'')+')';}
+};
+function gz(x,f,sr){const w=2*Math.PI*f/sr;let re=0,im=0;for(let i=0;i<x.length;i++){const h=0.5-0.5*Math.cos(2*Math.PI*i/(x.length-1));re+=x[i]*h*Math.cos(w*i);im-=x[i]*h*Math.sin(w*i)}return 10*Math.log10(re*re+im*im+1e-12)}
+document.getElementById('file').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const out=document.getElementById('fres');out.textContent='재는 중…';
+ try{const c=ctx();const ab=await c.decodeAudioData(await fl.arrayBuffer());const sr=ab.sampleRate;const ch=ab.getChannelData(0);const hop=Math.round(sr*0.05),W=2048;const P=[],H=[];
+  for(let i=0;i+W<ch.length;i+=hop){const fr=ch.subarray(i,i+W);const f=yin(fr,sr);if(f){P.push(Math.round((69+12*Math.log2(f/440))*10));H.push(Math.round((gz(fr,f,sr)-gz(fr,2*f,sr))*10))}else{P.push(0);H.push(0)}}
+  const takes=[];let s=-1,q=0;for(let i=0;i<=P.length;i++){const v=i<P.length&&P[i]>0;if(v){if(s<0)s=i;q=0}else if(s>=0){if(++q>=8||i===P.length){const e2=i-q+1;if(P.slice(s,e2).filter(x=>x>0).length>=10)takes.push([s,e2]);s=-1;q=0}}}
+  const db=await DBP;let saved=0;const lines=[];
+  for(const [a,b] of takes){const p=P.slice(a,b),h=H.slice(a,b);const v=p.filter(x=>x>0);const mx=Math.max(...v)/10;const tail=v.slice(-Math.max(3,Math.floor(v.length/4))).sort((x,y)=>x-y);const end=tail[tail.length>>1]/10;const d=Math.round((end-target)*100);
+   lines.push((lines.length+1)+'번: 최고 '+nm(Math.round(mx))+' · 끝 '+nm(Math.round(end))+' ('+(Math.abs(d)<=20?'목표 맞음':(d<0?'▲'+(-d):'▼'+d))+')');
+   if(db){try{await db.collection('takes').doc(Date.now()+'_'+a).set({at:new Date().toISOString(),target:target,dt:0.05,p:p,h:h,src:'file'});saved++}catch(_){}}}
+  out.textContent='';lines.forEach(t=>{const d=document.createElement('div');d.textContent=t;out.appendChild(d)});const s2=document.createElement('div');s2.style.color='var(--sub)';s2.textContent=takes.length?('목표 '+nm(target)+' 기준'):'소리 구간을 못 찾았어요';out.appendChild(s2);
+ }catch(err){out.textContent='이 파일은 못 열어요 ('+(err&&err.message||'')+') — 그냥 채팅에 올려 주세요';}
+ e.target.value=''};
+function yin(b,sr){let rms=0;for(const x of b)rms+=x*x;if(Math.sqrt(rms/b.length)<0.01)return null;
+  const W=b.length>>1,d=new Float32Array(W);for(let t=1;t<W;t++){let s=0;for(let i=0;i<W;i++){const q=b[i]-b[i+t];s+=q*q}d[t]=s}
+  let run=0;d[0]=1;for(let t=1;t<W;t++){run+=d[t];d[t]=d[t]*t/(run||1)}
+  const lo=Math.floor(sr/1100),hi=Math.floor(sr/70);for(let t=lo;t<Math.min(hi,W-1);t++){if(d[t]<0.12){while(t+1<W&&d[t+1]<d[t])t++;return sr/t}}return null}
+
+let MR=null,chunks=[],blob=null;
+document.getElementById('rec').onclick=()=>{const rb=document.getElementById('rec');
+ if(MR&&MR.state==='recording'){MR.stop();return}
+ chunks=[];const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];const t=types.find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x))||'';
+ MR=new MediaRecorder(window.__stream,t?{mimeType:t}:undefined);MR.ondataavailable=e=>chunks.push(e.data);
+ MR.onstop=()=>{blob=new Blob(chunks,{type:MR.mimeType||'audio/webm'});rb.textContent='다시 녹음';document.getElementById('share').disabled=false;document.getElementById('savest').textContent='녹음 끝 ('+Math.round(blob.size/1024)+'KB). 보내기/저장을 누르세요.'};
+ MR.start();rb.textContent='녹음 멈추기';document.getElementById('savest').textContent='녹음 중… (목표 '+nm(target)+')';};
+document.getElementById('share').onclick=async()=>{if(!blob)return;const ext=(blob.type.includes('mp4')?'m4a':'webm');const d=new Date();const name='음연습_'+(d.getMonth()+1)+'-'+d.getDate()+'_'+d.getHours()+'시'+d.getMinutes()+'분_목표'+nm(target).replace(' ','')+'.'+ext;const f=new File([blob],name,{type:blob.type});
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();};
+</script></body></html>
