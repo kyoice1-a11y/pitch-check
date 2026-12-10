@@ -6,7 +6,7 @@
 :root{--bg:#fff;--fg:#1b1b1f;--sub:#666;--line:#ddd;--acc:#2f6fdf;--ok:#1a9b55;--bad:#d9433b}
 @media (prefers-color-scheme:dark){:root{--bg:#18181b;--fg:#eee;--sub:#aaa;--line:#333;--acc:#5b8ff0}}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
-main{max-width:720px;margin:0 auto;padding:20px}
+main{max-width:720px;margin:0 auto;padding:20px 20px 260px}
 h1{font-size:22px;margin:0 0 4px}p{margin:0 0 12px;color:var(--sub)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:12px 0 20px}
 button{min-height:52px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--fg);font:inherit;font-size:17px;cursor:pointer}
@@ -14,7 +14,7 @@ button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 button.big{width:100%;min-height:60px;font-weight:600}
 h2{font-size:17px;margin:20px 0 6px}
 #meter{border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
-#note{font-size:44px;font-weight:700}#cents{font-size:20px}
+#note{font-size:34px;font-weight:700}#cents{font-size:20px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}
 </style></head><body><main>
 <h1>음 찾기</h1>
@@ -25,7 +25,7 @@ h2{font-size:17px;margin:20px 0 6px}
 <button class="big" id="sw">미 → 라 들려주기</button>
 <h2>내 음 보기</h2>
 <p>처음 누를 때 마이크 허용을 물어봐요. 허용한 다음부터는 누르고 있는 동안만 음을 재요.</p>
-<button class="big" id="mic" style="touch-action:none;user-select:none;-webkit-user-select:none">🎤 누르고 있는 동안 측정</button>
+
 <p id="micerr" style="margin-top:6px;font-size:13px"></p>
 <h2>휴대폰이면: 녹음 파일로</h2>
 <p>마이크가 막혀 있으면 이걸 쓰세요. 휴대폰 녹음기가 열리거나(또는 음성 메모 고르기) → 녹음 끝내면 여기서 바로 음을 재고 Claude한테 기록이 저장돼요.</p>
@@ -33,8 +33,9 @@ h2{font-size:17px;margin:20px 0 6px}
 <div id="fres" style="margin-top:10px"></div>
 <p id="savest" style="margin-top:8px">버튼을 누르고 있는 동안만 측정해요. 손을 떼면 그 한 번이 Claude한테 숫자로 가요(소리 자체는 안 보내요). 연습 끝나고 채팅에 "봐 줘".</p>
 <div style="display:flex;gap:8px;margin-top:6px"><button class="big" id="rec" disabled>녹음 시작</button><button class="big" id="share" disabled>보내기/저장</button></div>
-<div id="meter" style="margin-top:10px"><div id="note">–</div><div id="cents"></div><div id="tgt" style="color:var(--sub)"></div></div>
+
 </main>
+<div id="micbar" style="position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:50"><div id="meter" style="padding:6px 8px;margin-bottom:8px"><div id="note">–</div><div id="cents"></div><div id="tgt" style="color:var(--sub)"></div></div><button class="big"  id="mic" style="min-height:72px;font-size:19px;touch-action:none;user-select:none;-webkit-user-select:none">🎤 누르고 있는 동안 측정</button></div>
 <script>
 const DBP=Promise.resolve(null);
 const N=['도','도#','레','레#','미','파','파#','솔','솔#','라','라#','시'];
