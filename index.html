@@ -24,14 +24,14 @@ h2{font-size:17px;margin:20px 0 6px}
 <p>2옥 미(2초) → 2옥 라(4초)가 차례로 나와요. 미에서 진성 '이~', 라로 넘어갈 때 스위치.</p>
 <button class="big" id="sw">미 → 라 들려주기</button>
 <h2>내 음 보기</h2>
-<p>마이크를 켜면 지금 내는 음이 나와요(이 화면에서 마이크가 막혀 있으면 안 될 수 있어요).</p>
-<button class="big" id="mic">마이크 켜기</button>
+<p>처음 누를 때 마이크 허용을 물어봐요. 허용한 다음부터는 누르고 있는 동안만 음을 재요.</p>
+<button class="big" id="mic" style="touch-action:none;user-select:none;-webkit-user-select:none">🎤 누르고 있는 동안 측정</button>
 <p id="micerr" style="margin-top:6px;font-size:13px"></p>
 <h2>휴대폰이면: 녹음 파일로</h2>
 <p>마이크가 막혀 있으면 이걸 쓰세요. 휴대폰 녹음기가 열리거나(또는 음성 메모 고르기) → 녹음 끝내면 여기서 바로 음을 재고 Claude한테 기록이 저장돼요.</p>
 <label class="big" style="display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;min-height:60px;font-weight:600;cursor:pointer">녹음하기 / 파일 고르기<input id="file" type="file" accept="audio/*" capture style="display:none"></label>
 <div id="fres" style="margin-top:10px"></div>
-<p id="savest" style="margin-top:8px">아래 '녹음 시작'을 누르면 연습 소리를 녹음해요. 끝나면 '보내기'로 Claude 채팅에 올려 주세요.</p>
+<p id="savest" style="margin-top:8px">버튼을 누르고 있는 동안만 측정해요. 손을 떼면 그 한 번이 Claude한테 숫자로 가요(소리 자체는 안 보내요). 연습 끝나고 채팅에 "봐 줘".</p>
 <div style="display:flex;gap:8px;margin-top:6px"><button class="big" id="rec" disabled>녹음 시작</button><button class="big" id="share" disabled>보내기/저장</button></div>
 <div id="meter" style="margin-top:10px"><div id="note">–</div><div id="cents"></div><div id="tgt" style="color:var(--sub)"></div></div>
 </main>
@@ -50,20 +50,27 @@ LIST.forEach(m=>{const b=document.createElement('button');b.textContent=nm(m);if
 document.getElementById('sw').onclick=()=>{play(64);setTimeout(()=>{if(cur===64){const c=ctx();osc.frequency.setTargetAtTime(hz(69),c.currentTime,0.02);cur=69;target=69;showT();setTimeout(()=>{if(cur===69)stop()},4000)}},2000)};
 function showT(){document.getElementById('tgt').textContent='목표: '+nm(target);}
 showT();
-document.getElementById('mic').onclick=async()=>{
+let MEAS=false,STARTED=false,FLUSH=null;
+const micStart=async()=>{if(STARTED)return;STARTED=true;
   const btn=document.getElementById('mic');
   try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    const c=ctx();const src=c.createMediaStreamSource(s);window.__stream=s;const rb=document.getElementById('rec');rb.disabled=false;const an=c.createAnalyser();an.fftSize=2048;src.connect(an);const buf=new Float32Array(an.fftSize);const spec=new Float32Array(an.frequencyBinCount);const hb=f=>{const b=f/(c.sampleRate/an.fftSize);let m=-200;for(let i=Math.max(1,Math.floor(b-2));i<=Math.ceil(b+2);i++)m=Math.max(m,spec[i]);return m};let hs=[];btn.textContent='마이크 켜짐';btn.disabled=true;
+    const c=ctx();if(c.state==='suspended')await c.resume();const src=c.createMediaStreamSource(s);window.__stream=s;const rb=document.getElementById('rec');rb.disabled=false;const an=c.createAnalyser();an.fftSize=2048;src.connect(an);const buf=new Float32Array(an.fftSize);const spec=new Float32Array(an.frequencyBinCount);const hb=f=>{const b=f/(c.sampleRate/an.fftSize);let m=-200;for(let i=Math.max(1,Math.floor(b-2));i<=Math.ceil(b+2);i++)m=Math.max(m,spec[i]);return m};let hs=[];btn.textContent='마이크 켜짐';btn.disabled=true;
     let take=[],quiet=0,lastT=0,saved=0;const st=document.getElementById('savest');
-    const flush=async()=>{const tk=take,hh=hs;take=[];hs=[];const v=tk.filter(x=>x>0).length;if(v<10)return;const db=await DBP;if(!db)return;
+    const flush=async()=>{const tk=take,hh=hs;take=[];hs=[];const v=tk.filter(x=>x>0).length;if(v<10)return;sendClaude(tk,hh);const db=await DBP;if(!db)return;
       try{await db.collection('takes').doc(Date.now()+'').set({at:new Date().toISOString(),target:target,dt:0.05,p:tk,h:hh});saved++;st.textContent='기록 저장됨: 이번에 '+saved+'번';}catch(e){st.textContent='기록 저장 실패';}};
     const loop=()=>{an.getFloatTimeDomainData(buf);const f=yin(buf,c.sampleRate);const now=performance.now();
-      if(now-lastT>=50){lastT=now;if(f){take.push(Math.round((69+12*Math.log2(f/440))*10));an.getFloatFrequencyData(spec);hs.push(Math.round((hb(f)-hb(2*f))*10));quiet=0;}else if(take.length){take.push(0);hs.push(0);if(++quiet>=8){while(take.length&&take[take.length-1]===0)take.pop();flush();quiet=0;}}if(take.length>1200)flush();}const el=document.getElementById('note'),ce=document.getElementById('cents');
-      if(f){const mm=69+12*Math.log2(f/440);const r=Math.round(mm);const cc=Math.round((mm-r)*100);el.textContent=nm(r);const d=Math.round((mm-target)*100);
+      if(MEAS&&now-lastT>=50){lastT=now;if(f){take.push(Math.round((69+12*Math.log2(f/440))*10));an.getFloatFrequencyData(spec);hs.push(Math.round((hb(f)-hb(2*f))*10));quiet=0;}else if(take.length){take.push(0);hs.push(0);if(++quiet>=8){while(take.length&&take[take.length-1]===0)take.pop();flush();quiet=0;}}if(take.length>1200)flush();}const el=document.getElementById('note'),ce=document.getElementById('cents');
+      if(MEAS&&f){const mm=69+12*Math.log2(f/440);const r=Math.round(mm);const cc=Math.round((mm-r)*100);el.textContent=nm(r);const d=Math.round((mm-target)*100);
         ce.innerHTML=Math.abs(d)<=20?'<span class="ok">● 맞음</span>':(d<0?'<span class="bad">▲ '+(-d)+' 올려야</span>':'<span class="bad">▼ '+d+' 내려야</span>');}
-      requestAnimationFrame(loop)};loop();
-  }catch(e){btn.textContent='여기선 마이크를 못 써요 — 아래 "녹음 파일로"를 쓰세요';btn.disabled=true;document.getElementById('micerr').textContent='(이유: '+(e&&e.name||'')+' '+(e&&e.message||'')+')';}
+      requestAnimationFrame(loop)};FLUSH=()=>{while(take.length&&take[take.length-1]===0)take.pop();flush();quiet=0;};loop();
+  }catch(e){STARTED=false;btn.textContent='여기선 마이크를 못 써요 — 아래 "녹음 파일로"를 쓰세요';btn.disabled=true;document.getElementById('micerr').textContent='(이유: '+(e&&e.name||'')+' '+(e&&e.message||'')+')';}
 };
+(()=>{const b=document.getElementById('mic');
+ const down=async e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}
+   if(!STARTED){await micStart();} MEAS=true;b.textContent='🔴 측정 중… (손 떼면 끝)';b.style.background='var(--acc)';b.style.color='#fff';};
+ const up=e=>{if(!MEAS)return;MEAS=false;b.textContent='🎤 누르고 있는 동안 측정';b.style.background='';b.style.color='';if(FLUSH)FLUSH();};
+ b.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture'].forEach(t=>b.addEventListener(t,up));b.addEventListener('contextmenu',e=>e.preventDefault());})();
+
 function gz(x,f,sr){const w=2*Math.PI*f/sr;let re=0,im=0;for(let i=0;i<x.length;i++){const h=0.5-0.5*Math.cos(2*Math.PI*i/(x.length-1));re+=x[i]*h*Math.cos(w*i);im-=x[i]*h*Math.sin(w*i)}return 10*Math.log10(re*re+im*im+1e-12)}
 document.getElementById('file').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const out=document.getElementById('fres');out.textContent='재는 중…';
  try{const c=ctx();const ab=await c.decodeAudioData(await fl.arrayBuffer());const sr=ab.sampleRate;const ch=ab.getChannelData(0);const hop=Math.round(sr*0.05),W=2048;const P=[],H=[];
@@ -91,4 +98,14 @@ document.getElementById('rec').onclick=()=>{const rb=document.getElementById('re
 document.getElementById('share').onclick=async()=>{if(!blob)return;const ext=(blob.type.includes('mp4')?'m4a':'webm');const d=new Date();const name='음연습_'+(d.getMonth()+1)+'-'+d.getDate()+'_'+d.getHours()+'시'+d.getMinutes()+'분_목표'+nm(target).replace(' ','')+'.'+ext;const f=new File([blob],name,{type:blob.type});
  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){}
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();};
+
+/* 12/10 우랴 허락: 누르고 낸 소리마다 숫자 요약을 Claude한테 보냄(ntfy.sh). 보안: 연결 코드는 소스에 없음 — 주소 #c=코드로 한 번 열면 이 휴대폰에만 저장(#은 서버로 안 감). 소리 자체는 안 보냄 */
+(()=>{const m=location.hash.match(/c=([a-z0-9]{20,40})/);if(m){try{localStorage.setItem('claudeCode',m[1])}catch(e){}history.replaceState(null,'',location.pathname);}})();
+const CODE=(()=>{try{return localStorage.getItem('claudeCode')||''}catch(e){return ''}})();
+function sendClaude(tk,hh){try{if(!CODE)return;const v=tk.filter(x=>x>0);if(v.length<10)return;
+ const p=v.map(x=>x/10),srt=[...p].sort((a,b)=>a-b),mx=srt[srt.length-1],tl=p.slice(-Math.max(3,p.length>>2)).sort((a,b)=>a-b),tail=tl[tl.length>>1];
+ const c=x=>Math.round((x-target)*100),ok=p.filter(x=>Math.abs(x-target)<=0.2).length;
+ const ds=[],h2=[];for(let i=0;i<tk.length;i+=2){ds.push(tk[i]);h2.push(hh[i]||0)}
+ const msg='t='+new Date().toISOString()+' 목표='+nm(target)+' 길이='+(tk.length*0.05).toFixed(1)+'s 최고='+nm(Math.round(mx))+'('+c(mx)+') 끝='+nm(Math.round(tail))+'('+c(tail)+') 목표±20='+Math.round(100*ok/p.length)+'%\np='+ds.join(',')+'\nh='+h2.join(',');
+ fetch('https://ntfy.sh/'+CODE,{method:'POST',body:msg.slice(0,3900),headers:{'Cache':'yes'}}).then(r=>{const st=document.getElementById('savest');if(st)st.textContent=r.ok?'Claude한테 보냄 ✓ — 끝나고 채팅에 "봐 줘"':'보내기 실패'}).catch(()=>{const st=document.getElementById('savest');if(st)st.textContent='보내기 실패(인터넷 확인)'});}catch(e){}}
 </script></body></html>
