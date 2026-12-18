@@ -34,10 +34,11 @@ h2{font-size:17px;margin:20px 0 6px}
 <p id="savest" style="margin-top:8px">버튼을 누르고 있는 동안만 측정해요. 손을 떼면 그 한 번이 Claude한테 숫자로 가요(소리 자체는 안 보내요). 연습 끝나고 채팅에 "봐 줘".</p>
 <div style="display:flex;gap:8px;margin-top:6px"><button class="big" id="rec" disabled>녹음 시작</button><button class="big" id="share" disabled>보내기/저장</button></div>
 
-<h2>내 목소리 기준 녹음 (한 번만)</h2>
-<p>파#·솔·솔#·라를 <b>진성 → 살짝 얇게 → 스위치 → 가성</b> 순서로 3초씩 불러요. 삐 소리로 음을 들려준 뒤 "지금!"이 뜨면 '아~'로 3초. 전부 1분 40초쯤이고, 끝나면 보내기를 눌러 채팅에 올려 주세요.</p>
-<div id="calbox" style="border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;margin-bottom:8px"><div id="calstep" style="font-size:26px;font-weight:700">준비</div><div id="calsub" style="color:var(--sub)">시작을 누르세요</div></div>
-<div style="display:flex;gap:8px"><button class="big" id="calgo">기준 녹음 시작</button><button class="big" id="calsend" disabled>보내기/저장</button></div>
+<h2>내 목소리 기준 녹음 (노래 줄로)</h2>
+<p>세 줄을 <b>진성 → 스위치 → 가성</b>으로 한 번씩, 모두 9번 불러요. 반주 없이 '다음 ▶'을 누르면 '삑' 소리가 나고, 그 뒤에 화면에 뜬 줄을 부르면 돼요. 음이 딱 안 맞아도 괜찮아요. 다 끝나면 보내기를 눌러 채팅에 올려 주세요.</p>
+<div id="calbox" style="border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center;margin-bottom:8px"><div id="calstep" style="font-size:24px;font-weight:700">준비</div><div id="calsub" style="color:var(--sub)">'녹음 시작'을 누르세요</div></div>
+<div style="display:flex;gap:8px"><button class="big" id="calgo">녹음 시작</button><button class="big" id="calnext" disabled>다음 ▶</button></div>
+<div style="display:flex;gap:8px;margin-top:8px"><button class="big" id="caltone" disabled>첫 음 듣기</button><button class="big" id="calsend" disabled>보내기/저장</button></div>
 </main>
 <div id="micbar" style="position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:50"><div id="meter" style="padding:6px 8px;margin-bottom:8px"><div id="note">–</div><div id="cents"></div><div id="tgt" style="color:var(--sub)"></div></div><button class="big"  id="mic" style="min-height:72px;font-size:19px;touch-action:none;user-select:none;-webkit-user-select:none">🎤 누르고 있는 동안 측정</button></div>
 <script>
@@ -114,21 +115,21 @@ function sendClaude(tk,hh){try{if(!CODE)return;const v=tk.filter(x=>x>0);if(v.le
  const msg='t='+new Date().toISOString()+' 목표='+nm(target)+' 길이='+(tk.length*0.05).toFixed(1)+'s 최고='+nm(Math.round(mx))+'('+c(mx)+') 끝='+nm(Math.round(tail))+'('+c(tail)+') 목표±20='+Math.round(100*ok/p.length)+'%\np='+ds.join(',')+'\nh='+h2.join(',');
  fetch('https://ntfy.sh/'+CODE,{method:'POST',body:msg.slice(0,3900),headers:{'Cache':'yes'}}).then(r=>{const st=document.getElementById('savest');if(st)st.textContent=r.ok?'Claude한테 보냄 ✓ — 끝나고 채팅에 "봐 줘"':'보내기 실패'}).catch(()=>{const st=document.getElementById('savest');if(st)st.textContent='보내기 실패(인터넷 확인)'});}catch(e){}}
 
-/* 12/18 기준 녹음: 정해진 시간표로 한 파일에 녹음(분석 쪽이 시간표로 구간을 앎). 시간표: 각 칸 = 음 1.2초 → 쉼 0.6초 → 부르기 3초 → 쉼 1.2초 */
-(()=>{const NOTES=[66,67,68,69],MODES=['진성','살짝 얇게','스위치','가성'];const T_TONE=1.2,T_GAP=0.6,T_SING=3.0,T_REST=1.2;
- let cb=null,running=false;const go=document.getElementById('calgo'),snd=document.getElementById('calsend'),st=document.getElementById('calstep'),sub=document.getElementById('calsub');
- const wait=s=>new Promise(r=>setTimeout(r,s*1000));
- go.onclick=async()=>{if(running)return;running=true;go.disabled=true;snd.disabled=true;
-  try{if(!STARTED)await micStart();if(!window.__stream)throw new Error('마이크 안 됨');
+/* 12/18 기준 녹음(노래 줄): 녹음 하나에 '다음'마다 삑(2000Hz 0.15초) 표시음 — 분석 쪽이 삑 위치로 구간을 나눔. 마지막에 삑 두 번 */
+(()=>{const LINES=[['가만히','손에 닿을듯 가까이',69,'스위치: 손(라)에서 찍고 돌려서 줄 끝까지 유지'],['가만히','계절이 변해가듯 무심히',69,'스위치: 심(라)에서 찍고 돌려서 히까지 유지'],['My Love','책임없이',67,'스위치: 없(솔)에서 돌리고 이(라)는 돌린 채로']];
+ const MODES=['진성','스위치','가성'];const MODE_TIP={'진성':'줄 전체를 진성으로','가성':'줄 전체를 가성으로'};
+ const steps=[];LINES.forEach(L=>MODES.forEach(m=>steps.push([L,m])));
+ let mr=null,ch=[],cb=null,i=-1;const go=document.getElementById('calgo'),nx=document.getElementById('calnext'),tn=document.getElementById('caltone'),snd=document.getElementById('calsend'),st=document.getElementById('calstep'),sub=document.getElementById('calsub');
+ const beep=(n=1)=>{const c=ctx();for(let k=0;k<n;k++){const o=c.createOscillator(),g=c.createGain();o.frequency.value=2000;g.gain.value=0.3;o.connect(g).connect(c.destination);const t0=c.currentTime+k*0.3;o.start(t0);o.stop(t0+0.15);}};
+ const show=()=>{const [L,m]=steps[i];st.textContent=(i+1)+'/'+steps.length+' · '+m;sub.innerHTML='<b style="font-size:20px">'+L[0]+' — '+L[1]+'</b><br>'+(MODE_TIP[m]||L[3]);nx.textContent=i+1<steps.length?'다음 ▶':'끝내기';};
+ go.onclick=async()=>{try{if(!STARTED)await micStart();if(!window.__stream)throw new Error('마이크 안 됨');
    const types=['audio/mp4','audio/webm;codecs=opus','audio/webm'];const t=types.find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x))||'';
-   const mr=new MediaRecorder(window.__stream,t?{mimeType:t}:undefined);const ch=[];mr.ondataavailable=e=>ch.push(e.data);const done=new Promise(r=>mr.onstop=r);
-   st.textContent='시작해요';sub.textContent='조용히 1초';mr.start();await wait(1.0);
-   let k=0;for(const n of NOTES)for(const md of MODES){k++;st.textContent=nm(n)+' · '+md;sub.textContent='('+k+'/16) 음 듣기';play(n,T_TONE);await wait(T_TONE+T_GAP);
-     sub.innerHTML='<b style="color:var(--acc);font-size:22px">지금! 아~ 3초</b>';await wait(T_SING);sub.textContent='쉬기';await wait(T_REST);}
-   mr.stop();await done;cb=new Blob(ch,{type:mr.mimeType||'audio/webm'});st.textContent='끝! 수고했어요';sub.textContent='보내기/저장을 눌러 채팅에 올려 주세요 ('+Math.round(cb.size/1024)+'KB)';snd.disabled=false;
-  }catch(e){st.textContent='안 됐어요';sub.textContent=(e&&e.message)||'';}
-  running=false;go.disabled=false;go.textContent='처음부터 다시';};
- snd.onclick=async()=>{if(!cb)return;const ext=cb.type.includes('mp4')?'m4a':'webm';const d=new Date();const name='기준녹음v1_'+(d.getMonth()+1)+'-'+d.getDate()+'_'+d.getHours()+'시'+d.getMinutes()+'분.'+ext;const f=new File([cb],name,{type:cb.type});
+   ch=[];mr=new MediaRecorder(window.__stream,t?{mimeType:t}:undefined);mr.ondataavailable=e=>ch.push(e.data);mr.onstop=()=>{cb=new Blob(ch,{type:mr.mimeType||'audio/webm'});st.textContent='끝! 수고했어요';sub.textContent='보내기/저장을 눌러 채팅에 올려 주세요 ('+Math.round(cb.size/1024)+'KB)';snd.disabled=false;go.disabled=false;go.textContent='처음부터 다시';tn.disabled=true;nx.disabled=true;};
+   mr.start();i=-1;go.disabled=true;snd.disabled=true;nx.disabled=false;tn.disabled=false;st.textContent='녹음 중';sub.textContent="'다음 ▶'을 누르면 삑 소리 뒤에 첫 줄을 불러요";nx.textContent='다음 ▶';
+  }catch(e){st.textContent='안 됐어요';sub.textContent=(e&&e.message)||'';}};
+ nx.onclick=()=>{if(!mr)return;if(i+1>=steps.length){beep(2);setTimeout(()=>mr.stop(),900);return}i++;beep(1);show();};
+ tn.onclick=()=>{const L=i>=0?steps[i][0]:LINES[0];play(L[2],1.0);};
+ snd.onclick=async()=>{if(!cb)return;const ext=cb.type.includes('mp4')?'m4a':'webm';const d=new Date();const name='기준녹음_노래줄_'+(d.getMonth()+1)+'-'+d.getDate()+'_'+d.getHours()+'시'+d.getMinutes()+'분.'+ext;const f=new File([cb],name,{type:cb.type});
   try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;document.body.appendChild(a);a.click();a.remove();};})();
 </script></body></html>
